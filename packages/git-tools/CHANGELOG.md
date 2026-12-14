@@ -1,3 +1,11 @@
+## v1.5.0
+
+2026-12-14
+
+-   git-tools: Fail valu-pre-build when node_modules does not match package-lock.json (#35) [4cc5598](https://github.com/valu-digital/npm-packages/commit/4cc5598) - Sauli Rajala
+
+All changes https://github.com/valu-digital/npm-packages/compare/git-tools/v1.4.0...git-tools/v1.5.0
+
 ## v1.4.0
 
 2026-03-13
