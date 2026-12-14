@@ -1,0 +1,109 @@
+#!/usr/bin/env node
+
+// Exits with an error if node_modules does not match package-lock.json.
+//
+// npm (v7+) records the installed tree in node_modules/.package-lock.json.
+// Compare it with the packages section of package-lock.json.
+
+const fs = require("fs");
+
+const MAX_REPORTED = 10;
+
+function readJson(file) {
+    try {
+        return JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (error) {
+        console.log(`Cannot read ${file}: ${error.message}`);
+        process.exit(1);
+    }
+}
+
+function isGitResolved(resolved) {
+    return typeof resolved === "string" && resolved.startsWith("git");
+}
+
+function findMismatch(name, wanted, installed) {
+    if (!installed) {
+        if (wanted.optional || wanted.devOptional) {
+            // Optional packages for other platforms are never installed.
+            return null;
+        }
+
+        return `${name}: not installed (package-lock.json has ${wanted.version})`;
+    }
+
+    if (installed.version !== wanted.version) {
+        return `${name}: installed ${installed.version}, package-lock.json has ${wanted.version}`;
+    }
+
+    if (
+        isGitResolved(wanted.resolved) &&
+        installed.resolved !== wanted.resolved
+    ) {
+        return `${name}: installed ${installed.resolved}, package-lock.json has ${wanted.resolved}`;
+    }
+
+    return null;
+}
+
+function main() {
+    if (!fs.existsSync("package-lock.json")) {
+        console.log("No package-lock.json, skipping the dependency check.");
+        return;
+    }
+
+    const lock = readJson("package-lock.json");
+
+    if (!lock.packages) {
+        console.log(
+            "package-lock.json has no packages section (lockfileVersion 1), skipping the dependency check.",
+        );
+        console.log("Update the lockfile with npm v7 or later to enable it.");
+        return;
+    }
+
+    if (!fs.existsSync("node_modules/.package-lock.json")) {
+        console.log(
+            "node_modules/.package-lock.json is missing, so the installed packages cannot be checked.",
+        );
+        console.log("Run npm ci before building.");
+        process.exit(1);
+    }
+
+    const installedPackages =
+        readJson("node_modules/.package-lock.json").packages || {};
+    const mismatches = [];
+
+    for (const [name, wanted] of Object.entries(lock.packages)) {
+        // Skip the root package, workspace sources outside node_modules,
+        // symlinks and packages bundled inside another package.
+        if (!name.includes("node_modules/") || wanted.link || wanted.inBundle) {
+            continue;
+        }
+
+        const mismatch = findMismatch(name, wanted, installedPackages[name]);
+
+        if (mismatch) {
+            mismatches.push(mismatch);
+        }
+    }
+
+    if (mismatches.length === 0) {
+        return;
+    }
+
+    console.log("node_modules does not match package-lock.json:");
+
+    for (const mismatch of mismatches.slice(0, MAX_REPORTED)) {
+        console.log(`  ${mismatch}`);
+    }
+
+    if (mismatches.length > MAX_REPORTED) {
+        console.log(`  ...and ${mismatches.length - MAX_REPORTED} more`);
+    }
+
+    console.log("Run npm ci before building.");
+    process.exit(1);
+}
+
+main();

@@ -1,4 +1,5 @@
 #!/bin/sh
 set -eu
 git valu-assert-clean
+git valu-assert-deps
 git valu-assert-sync
